@@ -405,19 +405,32 @@ const PRODUCTS=[
 const OTHERS=[];
 function otherFor(name){let o=OTHERS.find(x=>x.bt===name);if(!o){o={id:'o'+(OTHERS.length+1),bt:name,name,generic:true};OTHERS.push(o)}return o}
 const LANGS=[['zh-CN','中文'],['en-US','English'],['es-MX','Español'],['pt-BR','Português']];
-const PRESETS=[
- ['qwen_cn','通义千问（国内）','https://dashscope.aliyuncs.com/compatible-mode/v1','qwen-plus','阿里云百炼控制台（北京地域）申请的密钥。'],
- ['qwen_intl','通义千问（国际）','https://dashscope-intl.aliyuncs.com/compatible-mode/v1','qwen-plus','阿里云国际站（新加坡地域）的密钥。国内和国际的密钥不能混用。'],
- ['doubao','豆包（火山方舟）','https://ark.cn-beijing.volces.com/api/v3','','模型名填火山方舟后台给的模型 ID 或 ep- 开头的接入点 ID。'],
- ['deepseek','DeepSeek','https://api.deepseek.com','deepseek-flash','DeepSeek 开放平台的密钥。'],
- ['openai','OpenAI','https://api.openai.com/v1','','国内网络一般连不上。模型名按 OpenAI 后台填写。'],
- ['custom','自定义','','','任何支持 OpenAI 兼容接口的服务，或者以后我们自己的中转服务器。']
-];
+// ---------- DeepSeek ----------
+// 密钥只放在本机浏览器（localStorage）。代码里没有任何密钥。
+const DS_URL='https://api.deepseek.com/chat/completions';
+const DS_MODELS=[['deepseek-flash','deepseek-flash（便宜、快）'],['deepseek-v4-pro','deepseek-v4-pro（更聪明，贵一些）']];
+const LS=(()=>{try{const k='__t';localStorage.setItem(k,'1');localStorage.removeItem(k);return localStorage}catch(e){const m={};return {getItem:k=>k in m?m[k]:null,setItem:(k,v)=>{m[k]=String(v)},removeItem:k=>{delete m[k]}}}})();
+const dsKey=()=>LS.getItem('mf_ds_key')||'';
+const dsModel=()=>LS.getItem('mf_ds_model')||'deepseek-flash';
+const maskKey=k=>k.length>10?k.slice(0,5)+'…'+k.slice(-4):'****';
+const DS_SYS={'zh-CN':'你是民福音箱的语音助手，名字叫小福。回答会被朗读出来，所以要口语化、简短，一般两三句话，不用 Markdown、列表、表格和表情符号。不知道就直说。你不能控制家电、打电话、付款，也查不到实时信息。','en-US':'You are Xiaofu, the voice assistant for Minfu speakers. Your answers are read aloud, so keep them short and conversational, usually two or three sentences, with no Markdown, lists, tables or emoji. Say so if you do not know. You cannot control appliances, make calls, pay, or look up live information.','es-MX':'Eres Xiaofu, el asistente de voz de las bocinas Minfu. Tus respuestas se leen en voz alta: sé breve y natural, dos o tres frases, sin Markdown, listas ni emojis. Responde en español.','pt-BR':'Você é o Xiaofu, assistente de voz das caixas de som Minfu. Suas respostas são lidas em voz alta: seja breve e natural, duas ou três frases, sem Markdown, listas ou emojis. Responda em português.'};
+function dsErr(st,body){if(st===401)return '密钥不对，请在设置里重新填 DeepSeek 密钥。';if(st===402)return 'DeepSeek 账户余额不足，请先在开放平台充值。';if(st===429)return 'DeepSeek 太忙或请求太快，稍等再试。';if(st===400||st===422)return 'DeepSeek 拒绝了这次请求（'+st+'）。'+(body?String(body).slice(0,80):'');if(st>=500)return 'DeepSeek 服务暂时出错（'+st+'），稍后再试。';return '连不上 DeepSeek（'+st+'）。'}
+const DS_NET='连不上 DeepSeek。可能是网络问题，或者 DeepSeek 不允许网页直接调用（跨域限制）。如果一直这样，需要加一个中转服务器。';
+async function dsStream(history,onText,signal){
+ const r=await fetch(DS_URL,{method:'POST',signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+dsKey()},
+  body:JSON.stringify({model:dsModel(),stream:true,thinking:{type:'disabled'},max_tokens:400,temperature:0.7,messages:[{role:'system',content:DS_SYS[S.lang]||DS_SYS['zh-CN']},...history]})});
+ if(!r.ok){let b='';try{b=(await r.json()).error?.message||''}catch(e){}throw Object.assign(new Error(dsErr(r.status,b)),{ds:true})}
+ const rd=r.body.getReader(),dec=new TextDecoder();let rest='';
+ for(;;){const {done,value}=await rd.read();if(done)break;rest+=dec.decode(value,{stream:true});const lines=rest.split('\n');rest=lines.pop();
+  for(const ln of lines){const l=ln.trim();if(!l.startsWith('data:'))continue;const d=l.slice(5).trim();if(d==='[DONE]')return;
+   try{const j=JSON.parse(d),c=j.choices&&j.choices[0]&&j.choices[0].delta&&j.choices[0].delta.content;if(c)onText(c)}catch(e){}}}
+}
+let dsAbort=null;
 const PRIV={
- 'zh-CN':['语音和隐私说明','你说的话怎么处理，下面写清楚：\n• 说话转文字：由手机或浏览器自带的语音识别完成（例如苹果、谷歌），声音可能会发到它们的服务器处理。本页面不录音，也不保存声音。\n• 发给 AI 的内容：只有转好的文字会发给你在设置里选的 AI 服务商（例如通义千问）来生成回答。服务商怎么处理，按它自己的隐私政策。\n• 不保存：对话只留在这次打开的页面里，关掉就清空。不需要注册，不读通讯录、照片和位置。\n• 请不要说身份证号、银行卡号、密码这类信息。\n• 随时可以关：关掉朗读、改用打字、点「新对话」清空，或在「设置 › 隐私」里撤回同意。\n• 测试版说明：现在的回答是模拟的，还没连真的 AI 服务。','同意并继续','不用了','帮助改善（可选）','打开后，会发送匿名的使用情况（用了哪些功能、出错次数、回答速度），不包括录音和对话内容，用来改进 App。不打开就不发送这些，所有功能照常能用。可以随时在设置里改。'],
- 'en-US':['Voice and privacy','Here is how your voice and questions are handled:\n• Speech to text: done by your phone or browser\'s built-in speech recognition (for example Apple or Google). The audio may be processed on their servers. This page does not record or save audio.\n• What goes to the AI: only the transcribed text is sent to the AI provider chosen in Settings (for example Qwen) to create an answer. The provider handles it under its own privacy policy.\n• Nothing is kept: the conversation stays only in this open page and is cleared when you close it. No sign-up; no contacts, photos or location are read.\n• Please do not say ID numbers, card numbers or passwords.\n• You can turn it off any time: mute the voice, type instead, tap New chat to clear, or withdraw consent in Settings › Privacy.\n• Test version: answers are simulated and no real AI service is connected yet.','Agree and continue','Not now','Help improve (optional)','When on, anonymous usage info is sent (which features are used, error counts, answer speed). It never includes recordings or what you said. When off, none of this is sent and everything still works. You can change it any time in Settings.'],
- 'es-MX':['Voz y privacidad','Así se manejan tu voz y tus preguntas:\n• Voz a texto: lo hace el reconocimiento de voz integrado del teléfono o navegador (por ejemplo Apple o Google). El audio puede procesarse en sus servidores. Esta página no graba ni guarda audio.\n• Lo que va a la IA: solo el texto se envía al proveedor de IA elegido en Ajustes (por ejemplo Qwen) para crear la respuesta. El proveedor lo trata según su propia política de privacidad.\n• No se guarda nada: la conversación queda solo en esta página abierta y se borra al cerrarla. No hay registro; no se leen contactos, fotos ni ubicación.\n• No digas números de identificación, tarjetas ni contraseñas.\n• Puedes apagarlo cuando quieras: silencia la voz, escribe, toca Nueva charla para borrar o retira tu consentimiento en Ajustes › Privacidad.\n• Versión de prueba: las respuestas son simuladas y aún no hay un servicio de IA real conectado.','Aceptar y continuar','Ahora no','Ayudar a mejorar (opcional)','Si lo activas, se envía información anónima de uso (funciones usadas, errores, velocidad de respuesta). Nunca incluye grabaciones ni lo que dijiste. Si no, no se envía nada de esto y todo funciona igual. Puedes cambiarlo en Ajustes.'],
- 'pt-BR':['Voz e privacidade','Veja como sua voz e suas perguntas são tratadas:\n• Voz para texto: feito pelo reconhecimento de voz do próprio celular ou navegador (por exemplo Apple ou Google). O áudio pode ser processado nos servidores deles. Esta página não grava nem guarda áudio.\n• O que vai para a IA: só o texto é enviado ao provedor de IA escolhido em Ajustes (por exemplo Qwen) para gerar a resposta. O provedor trata isso pela política de privacidade dele.\n• Nada é guardado: a conversa fica só nesta página aberta e é apagada ao fechar. Sem cadastro; contatos, fotos e localização não são lidos.\n• Não diga números de documento, cartão ou senhas.\n• Dá para desligar a qualquer momento: silencie a voz, digite, toque em Nova conversa para apagar ou retire o consentimento em Ajustes › Privacidade.\n• Versão de teste: as respostas são simuladas e ainda não há um serviço de IA real conectado.','Concordar e continuar','Agora não','Ajudar a melhorar (opcional)','Ligado, envia informações anônimas de uso (funções usadas, erros, velocidade das respostas). Nunca inclui gravações nem o que você disse. Desligado, nada disso é enviado e tudo funciona igual. Você pode mudar em Ajustes.']
+ 'zh-CN':['语音和隐私说明','你说的话怎么处理，下面写清楚：\n• 说话转文字：由手机或浏览器自带的语音识别完成（例如苹果、谷歌），声音可能会发到它们的服务器处理。本页面不录音，也不保存声音。\n• 发给 AI 的内容：只有转好的文字会发给你在设置里选的 AI 服务商（DeepSeek）来生成回答。服务商怎么处理，按它自己的隐私政策。\n• 不保存：对话只留在这次打开的页面里，关掉就清空。不需要注册，不读通讯录、照片和位置。\n• 请不要说身份证号、银行卡号、密码这类信息。\n• 随时可以关：关掉朗读、改用打字、点「新对话」清空，或在「设置 › 隐私」里撤回同意。\n• DeepSeek 密钥只存在这台手机的浏览器里。没填密钥时，回答是模拟的。','同意并继续','不用了','帮助改善（可选）','打开后，会发送匿名的使用情况（用了哪些功能、出错次数、回答速度），不包括录音和对话内容，用来改进 App。不打开就不发送这些，所有功能照常能用。可以随时在设置里改。'],
+ 'en-US':['Voice and privacy','Here is how your voice and questions are handled:\n• Speech to text: done by your phone or browser\'s built-in speech recognition (for example Apple or Google). The audio may be processed on their servers. This page does not record or save audio.\n• What goes to the AI: only the transcribed text is sent to the AI provider chosen in Settings (DeepSeek) to create an answer. The provider handles it under its own privacy policy.\n• Nothing is kept: the conversation stays only in this open page and is cleared when you close it. No sign-up; no contacts, photos or location are read.\n• Please do not say ID numbers, card numbers or passwords.\n• You can turn it off any time: mute the voice, type instead, tap New chat to clear, or withdraw consent in Settings › Privacy.\n• The DeepSeek key stays only in this phone\'s browser. Without a key, answers are simulated.','Agree and continue','Not now','Help improve (optional)','When on, anonymous usage info is sent (which features are used, error counts, answer speed). It never includes recordings or what you said. When off, none of this is sent and everything still works. You can change it any time in Settings.'],
+ 'es-MX':['Voz y privacidad','Así se manejan tu voz y tus preguntas:\n• Voz a texto: lo hace el reconocimiento de voz integrado del teléfono o navegador (por ejemplo Apple o Google). El audio puede procesarse en sus servidores. Esta página no graba ni guarda audio.\n• Lo que va a la IA: solo el texto se envía al proveedor de IA elegido en Ajustes (DeepSeek) para crear la respuesta. El proveedor lo trata según su propia política de privacidad.\n• No se guarda nada: la conversación queda solo en esta página abierta y se borra al cerrarla. No hay registro; no se leen contactos, fotos ni ubicación.\n• No digas números de identificación, tarjetas ni contraseñas.\n• Puedes apagarlo cuando quieras: silencia la voz, escribe, toca Nueva charla para borrar o retira tu consentimiento en Ajustes › Privacidad.\n• Versión de prueba: las respuestas son simuladas y aún no hay un servicio de IA real conectado.','Aceptar y continuar','Ahora no','Ayudar a mejorar (opcional)','Si lo activas, se envía información anónima de uso (funciones usadas, errores, velocidad de respuesta). Nunca incluye grabaciones ni lo que dijiste. Si no, no se envía nada de esto y todo funciona igual. Puedes cambiarlo en Ajustes.'],
+ 'pt-BR':['Voz e privacidade','Veja como sua voz e suas perguntas são tratadas:\n• Voz para texto: feito pelo reconhecimento de voz do próprio celular ou navegador (por exemplo Apple ou Google). O áudio pode ser processado nos servidores deles. Esta página não grava nem guarda áudio.\n• O que vai para a IA: só o texto é enviado ao provedor de IA escolhido em Ajustes (DeepSeek) para gerar a resposta. O provedor trata isso pela política de privacidade dele.\n• Nada é guardado: a conversa fica só nesta página aberta e é apagada ao fechar. Sem cadastro; contatos, fotos e localização não são lidos.\n• Não diga números de documento, cartão ou senhas.\n• Dá para desligar a qualquer momento: silencie a voz, digite, toque em Nova conversa para apagar ou retire o consentimento em Ajustes › Privacidade.\n• Versão de teste: as respostas são simuladas e ainda não há um serviço de IA real conectado.','Concordar e continuar','Agora não','Ajudar a melhorar (opcional)','Ligado, envia informações anônimas de uso (funções usadas, erros, velocidade das respostas). Nunca inclui gravações nem o que você disse. Desligado, nada disso é enviado e tudo funciona igual. Você pode mudar em Ajustes.']
 };
 // 模拟回答。真的 App 里这里是 AI 的回答。
 const R={
@@ -530,7 +543,7 @@ function nextLight(){const k=LMODES.map(x=>x[0]),n=k[(k.indexOf(S.light.mode)+1)
 function lightPanel(){const m=S.light.mode;return `<div class="group"><h4>灯光</h4><div class="card">
   <div class="lnow"><i class="lsw ${m}"></i><div><small>现在的灯光</small><b>${LNAME[m]}</b></div><button class="btn" id="lightNext">${ic('bulb')}切换灯光</button></div>
   <div class="lsteps">${LMODES.map(([k,l])=>`<span class="${k===m?'on':''}">${l}</span>`).join('<i>›</i>')}</div>
-  <p class="voln">按一下换下一种。模拟预览：这一版网页不能真的改音箱的灯，正式版要音箱支持灯光控制指令。也可以跟 AI 说「切换灯光」「关灯」。</p>
+  <p class="voln">按一下换下一种。灯光还是模拟的：等拿到 RC-08 的蓝牙控制协议（服务 UUID 和灯光指令），就能通过蓝牙真的切换。也可以跟 AI 说「切换灯光」「关灯」。</p>
  </div></div>`}
 function themeNow(){return S.theme==='auto'?(MQ&&MQ.matches?'dark':'light'):S.theme}
 
@@ -541,12 +554,12 @@ function bigTitle(title,sub,right=''){return `<div class="lt"><div><small>${sub}
 function renderHome(){
  const rc=prod('k'),onRc=S.conn==='k',c=S.conn&&prod(S.conn);
  const hero=onRc?`<button class="hero on" data-open="k">
-   <div class="hx"><span class="tag">${ic('spark')}客户专属</span><b>${esc(rc.bt)}</b><span class="pill ok">${ic('check')}已连接 · 声音从这里出来</span></div>
+   <div class="hx"><span class="tag">${ic('spark')}客户专属</span><b>${esc(rc.bt)}</b><span class="pill ok">${ic('check')}${S.bt&&S.bt.state==='connected'?'蓝牙已连接（真实）'+(S.bt.battery!=null?' · 电量 '+S.bt.battery+'%':''):S.bt&&S.bt.state==='connecting'?'正在连接…':'已连接（模拟）'}</span></div>
    <div class="hart">${lightArt(rc)}</div><span class="go">${ic('chev')}</span></button>`
   :`<div class="hero off"><div class="hx"><span class="tag">${ic('spark')}客户专属</span><b>RC-08 还没连接</b><p>在 iPhone「设置 › 蓝牙」里连好后，这里会自动显示。</p>
    <div class="hb"><button class="btn sm" id="btScan">${ic('radar')}搜索附近蓝牙</button><button class="btn sm ghost" id="howto">怎么连接</button></div><button class="lnk" id="simHome">直接模拟连好</button></div>
    <button class="hart dim" data-open="k" aria-label="打开 RC-08">${ART.rc08()}</button></div>`;
- const using=c&&!onRc?`<button class="usingRow" data-open="${c.id}"><span class="dot on"></span><span>正在使用：<b>${esc(c.bt)}</b>${c.generic?' · 其他蓝牙设备':''}</span>${ic('chev')}</button>`:'';
+ const using=c&&!onRc?`<button class="usingRow" data-open="${c.id}"><span class="dot on"></span><span>正在使用：<b>${esc(c.bt)}</b>${c.generic?' · 其他蓝牙设备':''}${S.bt&&btDev?' · '+esc(btLabel()):''}</span>${ic('chev')}</button>`:'';
  const series=[...new Set(PRODUCTS.filter(p=>!p.excl).map(p=>p.series))];
  const tile=p=>{const on=S.conn===p.id;return `<button class="gt ${on?'sel':''}" data-open="${p.id}"><div class="pic">${art(p)}</div><b>${esc(p.name)}</b><small><span class="dot ${on?'on':''}"></span>${on?'已连接':'未连接'}</small></button>`};
  return `${bigTitle('音箱助手','蓝牙音箱 + AI 语音',`<button class="ib round" id="goAi" aria-label="AI 语音助手">${ic('mic')}</button>`)}
@@ -562,12 +575,12 @@ function renderDetail(){
  const p=prod(S.sel),on=S.conn===p.id;
  return `${navBar(p.name)}
  <div class="stage ${on?'on':''}"><div class="rings"><i></i><i></i><i></i></div><div class="sart">${lightArt(p)}</div></div>
- <div class="dname"><h3>${esc(p.name)}</h3><span class="pill ${on?'ok':''}">${on?ic('check')+'已连接':'未连接'}</span></div>
+ <div class="dname"><h3>${esc(p.name)}</h3><span class="pill ${on?'ok':''}">${on?ic('check')+(S.bt&&btDev?esc(btLabel()):'已连接（模拟）'):'未连接'}</span></div>
  <div class="pad"><button class="cta" id="goAi3"><span class="ci">${ic('mic')}</span><span class="ct"><b>和 AI 说话</b><small>回答从${on?'这台音箱':'手机'}读出来</small></span>${ic('chev')}</button></div>
  ${p.light?lightPanel():''}${p.generic?'<div class="group"><h4>功能</h4><div class="card"><p class="pv" style="margin:0">这台认不出型号，按「其他蓝牙设备」处理：可以连接、播放声音和用 AI 语音朗读。没有灯光和音效设置。</p></div></div>':''}
  <div class="group"><h4>音频连接</h4><div class="card">
   <div class="li"><span class="lic">${ic('bt')}</span><div class="lt2"><b>${on?'已在系统设置里连好':'在系统设置里连接'}</b><small>${on?'AI 的回答会从这台音箱读出来。':'iPhone「设置 › 蓝牙」里点这台音箱。苹果不允许 App 直接连接蓝牙音频。'}</small></div></div>
-  <div class="acts2">${on?'<button class="btn sm ghost" id="simOff">模拟断开</button>':'<button class="btn sm" id="btScan3">'+ic('radar')+'搜索附近蓝牙</button><button class="btn sm ghost" id="howto2">看连接步骤</button><button class="btn sm ghost" id="simOn">模拟连好</button>'}</div>
+  <div class="acts2">${on?(S.bt&&btDev?'<button class="btn sm ghost" id="btOff">断开蓝牙</button>':'<button class="btn sm ghost" id="simOff">模拟断开</button>'):'<button class="btn sm" id="btScan3">'+ic('radar')+'搜索附近蓝牙</button><button class="btn sm ghost" id="howto2">看连接步骤</button><button class="btn sm ghost" id="simOn">模拟连好</button>'}</div>
  </div></div>
  <div class="group"><h4>产品信息</h4><div class="card list">
   <div class="kv"><span>蓝牙名字开头</span><b>${esc(p.bt)}</b></div>
@@ -582,7 +595,7 @@ function renderAi(){
   return m.me?`<div class="bub me ${fresh?'in':''}">${esc(m.t)}</div>`:`<div class="arow ${fresh?'in':''}"><span class="av pga">${peng()}</span><div class="acol"><div class="bub ai ${live?'typing':''}" ${live?'id="live"':''}>${esc(m.t)}</div>${live?'':`<div class="mact"><button data-replay="${i}">${ic('replay')}再读一遍</button><button data-copy="${i}">${ic('copy')}复制</button>${m.act==='light'?`<button data-lightnext="1" class="actp">${ic('bulb')}再切换</button>`:''}</div>`}</div></div>`}).join('');
  return `<div class="aiTop"><div class="lt"><div><small>${c?`回答从「${esc(c.bt)}」播放`:'还没连音箱，回答从手机播放'}</small><h1>AI 助手</h1></div>
    <div class="nr">${S.msgs.length?`<button class="ib round" id="newChat" aria-label="新对话">${ic('plus')}</button>`:''}<button class="contB ${S.cont?'on':''}" id="contBtn" aria-pressed="${S.cont}">${S.cont?'连续对话':'单次对话'}</button><button class="ib round tts ${S.voice?'':'off'}" id="ttsBtn" aria-pressed="${S.voice}" aria-label="${S.voice?'朗读已开，点一下关闭':'朗读已关，点一下打开'}">${ic(S.voice?'volume':'mute')}</button><label class="langp">${ic('globe')}<select id="lang" aria-label="对话语言">${LANGS.map(([k,l])=>`<option value="${k}" ${k===S.lang?'selected':''}>${l}</option>`).join('')}</select></label></div></div>
-  <button class="demo" id="goSet"><span>演示模式 · 还没填 AI 密钥，回答是模拟的</span><b>去设置</b></button></div>
+  ${dsKey()?'':'<button class="demo" id="goSet"><span>演示模式 · 还没填 DeepSeek 密钥，回答是模拟的</span><b>去设置</b></button>'}</div>
  <div class="msgs" id="msgs" aria-live="polite">
   ${S.msgs.length||S.partial?'':`<div class="hint">${peng(S.st)}<b>我是小福，想问什么直接说</b><p>回答会在手机上读出来，连着蓝牙音箱就从音箱出声。</p><div class="sug"><button class="chip" id="testVoice">${ic('volume')}试听声音</button>${['讲个笑话','你好','切换灯光'].map(s=>`<button class="chip" data-ask="${s}">${s}</button>`).join('')}</div><p>没声音的话，看一下静音开关和侧边音量键。</p></div>`}
   ${msgs}
@@ -600,17 +613,15 @@ function renderAi(){
  </div>`;
 }
 function renderSet(){
- const p=PRESETS.find(x=>x[0]===S.prov);
  return `${bigTitle('设置','AI 服务和外观')}
  <div class="group"><h4>外观</h4><div class="card"><div class="seg2" role="group" aria-label="外观">${[['light','浅色'],['dark','深色'],['auto','跟随系统']].map(([k,l])=>`<button data-theme-set="${k}" aria-pressed="${S.theme===k}">${l}</button>`).join('')}</div></div></div>
- <div class="group"><h4>AI 服务</h4><div class="card form">
-  <label>服务商<select id="prov">${PRESETS.map(x=>`<option value="${x[0]}" ${x[0]===S.prov?'selected':''}>${x[1]}</option>`).join('')}</select></label>
-  <p class="n">${p[4]}</p>
-  <label>接口地址<input value="${esc(p[2])}" disabled></label>
-  <label>模型名<input value="${esc(p[3])}" disabled></label>
-  <label>密钥<input type="password" placeholder="预览里不要填真的密钥" disabled></label>
-  <button class="btn ghost wide" id="testBtn">测试连接</button>
- </div><p class="gn">真的 App 里密钥只存在这台手机的钥匙串里。正式上架前，建议改成走我们自己的中转服务器，不把密钥放进 App。</p></div>
+ <div class="group"><h4>AI 服务 · DeepSeek</h4><div class="card form">
+  <p class="n">${dsKey()?'已填密钥：'+esc(maskKey(dsKey()))+'。AI 回答来自 DeepSeek。':'还没填密钥，AI 回答是模拟的。'}</p>
+  <label>密钥<input id="dsKey" type="password" autocomplete="off" placeholder="sk- 开头，在 DeepSeek 开放平台创建"></label>
+  <label>模型<select id="dsModel">${DS_MODELS.map(([k,l])=>`<option value="${k}" ${k===dsModel()?'selected':''}>${l}</option>`).join('')}</select></label>
+  <div class="acts2"><button class="btn sm" id="dsSave">保存密钥</button><button class="btn sm ghost" id="testBtn">测试连接</button>${dsKey()?'<button class="btn sm ghost" id="dsDel">删除密钥</button>':''}</div>
+  <p class="voln" id="dsMsg"></p>
+ </div><p class="gn">密钥只存在这台手机的浏览器里，不会上传到 GitHub，也不会发给 DeepSeek 以外的地方。别人借用这台手机就能用你的额度，用完可以点「删除密钥」。正式上架前，建议改成走我们自己的中转服务器。</p></div>
  <div class="group"><h4>隐私</h4><div class="card">${optHtml('zh-CN')}
   <div class="acts2"><button class="btn sm ghost" id="viewPriv">查看隐私说明</button>${S.privacy?'<button class="btn sm ghost" id="revokePriv">撤回同意</button>':''}</div>
   <p class="voln">${S.privacy?'你已同意使用语音功能。':'还没同意，用语音前会先问你。'}${S.improve?' 已打开「帮助改善」。':' 「帮助改善」没打开，不发送使用情况。'}</p></div></div>
@@ -687,25 +698,40 @@ const FAKE_DEVS=[{n:'RC-08',p:'k',r:-48},{n:'EA-201',p:'e',r:-61},{n:'KSB-8065',
 let scanT=null,scanDevs=[],scanMode='';
 function btPolicy(){try{const pp=document.permissionsPolicy||document.featurePolicy;return pp&&pp.allowsFeature?pp.allowsFeature('bluetooth'):null}catch(e){return null}}
 function btWhy(){
- if(!navigator.bluetooth)return /iPhone|iPad|iPod/.test(navigator.userAgent)?'iPhone 的 Safari 和 Chrome 都不支持网页蓝牙。':'这个浏览器不支持网页蓝牙。';
+ if(!navigator.bluetooth)return /iPhone|iPad|iPod/.test(navigator.userAgent)?'iPhone 的 Safari 和 Chrome 不支持网页蓝牙，要真连请在 App Store 装免费的 Bluefy 浏览器，用它打开这个网址。':'这个浏览器不支持网页蓝牙，请用电脑上的 Chrome 或 Edge 打开。';
  if(btPolicy()===false)return '这个页面在 claude.ai 里打开，浏览器不允许它用蓝牙。';
  return '';
 }
-function devRow(d,i){const p=d.p&&prod(d.p),o=!p&&OTHERS.find(x=>x.bt===d.n),on=p?S.conn===p.id:o&&S.conn===o.id;return `<div class="dev"><span class="lic">${p?ic('speaker'):ic('bt')}</span><div class="lt2"><b>${esc(d.n)}${d.real?'<span class="tagm">真的</span>':''}</b><small>${p?'民福音箱 · '+esc(p.name):'其他蓝牙设备 · 只有基础功能'}${d.r?' · 信号 '+d.r+' dBm':''}</small></div><button class="btn sm ${p?'':'ghost'}" data-btdev="${i}">${on?'已连接':'连接'}</button></div>`}
+function devRow(d,i){const p=d.p&&prod(d.p),o=!p&&OTHERS.find(x=>x.bt===d.n),on=p?S.conn===p.id:o&&S.conn===o.id;return `<div class="dev"><span class="lic">${p?ic('speaker'):ic('bt')}</span><div class="lt2"><b>${esc(d.n)}${d.real?'<span class="tagm">真实</span>':''}</b><small>${p?'民福音箱 · '+esc(p.name):'其他蓝牙设备 · 只有基础功能'}${d.r?' · 信号 '+d.r+' dBm':''}</small></div>${d.real?`<span class="pill ${S.bt&&S.bt.state==='connected'?'ok':''}">${esc(btLabel()||'')}</span>`:`<button class="btn sm ${p?'':'ghost'}" data-btdev="${i}">${on?'已连接':'连接'}</button>`}</div>`}
 function scanHtml(){
  const busy=scanT!==null;
  return `<div class="scan"><div class="radar ${busy?'':'done'}"><i></i><i></i><i></i>${ic('bt')}</div><small>${busy?'正在搜索附近的蓝牙设备…':'找到 '+scanDevs.length+' 个设备'}</small></div>
  <p class="mode">${scanMode}</p>
  <div class="devs">${scanDevs.map(devRow).join('')}</div>
- <p class="pv">连接音箱的声音要在手机「设置 › 蓝牙」里点音箱名字。这里的「连接」是模拟的。</p>`;
+ <p class="pv">${scanDevs.some(d=>d.real)?'这里连的是低功耗蓝牙，用来控制音箱。要让声音从音箱出来，还要在手机「设置 › 蓝牙」里连上音箱。':'连接音箱的声音要在手机「设置 › 蓝牙」里点音箱名字。这里的「连接」是模拟的。'}</p>`;
 }
+// ---------- 真实蓝牙（网页蓝牙 Web Bluetooth） ----------
+// 电脑 Chrome/Edge、安卓 Chrome、iPhone 上的 Bluefy 浏览器可以用。只能连低功耗蓝牙（BLE）。
+let btDev=null;S.bt=null; // {name,state,battery}
+function matchProd(n){const k=n.toLowerCase().replace(/\s/g,'');return PRODUCTS.find(x=>k.startsWith(x.bt.toLowerCase().replace(/\s/g,'').split('-')[0]))}
+async function btConnect(dev){
+ btDev=dev;const n=dev.name||'没有名字的设备',m=matchProd(n);
+ S.bt={name:n,state:'connecting',battery:null};S.conn=m?m.id:otherFor(n).id;render();refreshScan();
+ if(!dev.gatt){S.bt.state='failed';S.conn=null;render();refreshScan();return toast('这个设备不能通过网页连接。')}
+ dev.addEventListener&&dev.addEventListener('gattserverdisconnected',()=>{if(btDev!==dev)return;S.bt={...S.bt,state:'disconnected'};if(S.conn===(m?m.id:otherFor(n).id))S.conn=null;render();refreshScan();toast(n+' 蓝牙已断开')});
+ try{const srv=await dev.gatt.connect();S.bt.state='connected';render();refreshScan();toast(`已用蓝牙连上 ${n}。${LOUD}`,6500);
+  try{const sv=await srv.getPrimaryService('battery_service');const ch=await sv.getCharacteristic('battery_level');const v=await ch.readValue();S.bt.battery=v.getUint8(0);render()}catch(e){}
+ }catch(e){S.bt.state='failed';S.conn=null;render();refreshScan();toast('连接失败：'+(e&&e.message||'设备没有响应')+'。音箱要开机、在附近，并且支持低功耗蓝牙。',6000)}
+}
+function btDisconnect(){if(btDev&&btDev.gatt&&btDev.gatt.connected){btDev.gatt.disconnect()}else{S.bt=null;S.conn=null;render()}}
+const btLabel=()=>S.bt?({connecting:'正在连接…',connected:'蓝牙已连接',disconnected:'已断开',failed:'连接失败'}[S.bt.state]):'';
 function openScan(){
  const why=btWhy();
  if(!why){
   // 浏览器自己的选择窗口，必须在点按里直接打开
-  let p;try{p=navigator.bluetooth.requestDevice({acceptAllDevices:true})}catch(e){p=Promise.reject(e)}
-  p.then(dev=>{const n=dev.name||'没有名字的设备',m=PRODUCTS.find(x=>n.toLowerCase().replace(/\s/g,'').startsWith(x.bt.toLowerCase().replace(/\s/g,'').split('-')[0]));
-    scanDevs=[{n,p:m&&m.id,real:true}];scanMode='<b>真的搜索：</b>浏览器窗口里选中的设备。网页蓝牙一次只能选一个，而且只能看到低功耗蓝牙设备。';showScan(false)})
+  let p;try{p=navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:['battery_service','device_information']})}catch(e){p=Promise.reject(e)}
+  p.then(dev=>{const n=dev.name||'没有名字的设备',m=matchProd(n);
+    scanDevs=[{n,p:m&&m.id,real:true}];scanMode='<b>真实蓝牙：</b>你在浏览器窗口里选的设备，正在连接。网页蓝牙一次选一个，只能连低功耗蓝牙。';showScan(false);btConnect(dev)})
    .catch(e=>{if(e&&e.name==='NotFoundError')return toast('没有选设备');fakeScan('浏览器不让这个页面用蓝牙（'+esc(e&&e.name||'出错')+'）。')});
   return;
  }
@@ -724,20 +750,27 @@ function ask(q){
  q=q.trim();if(!q)return;
  stopAi();primeTTS();warnBeforeSpeak();const my=++turn;
  S.err='';S.firstMs=null;S.msgs.push({me:1,t:q,fresh:true});setSt('thinking');
- replyAct=null;const t0=performance.now(),ps=pieces(reply(S.lang,q)),act=replyAct;
- let i=0,buf='',msg=null;
+ const t0=performance.now();let buf='',msg=null;
  const sayOne=s=>{if(!s.trim())return;if(S.firstMs==null)S.firstMs=Math.round(performance.now()-t0);speakText(s.trim())};
- const step=()=>{
-  if(my!==turn)return;
-  if(i<ps.length){
-   const p=ps[i++];buf+=p;
-   if(!msg){msg={me:0,t:p,fresh:true,act};S.msgs.push(msg);S.st='speaking';S.streaming=true;render()}
-   else{msg.t+=p;const el=$('live');if(el)el.textContent=msg.t;const ft=$('fpgTxt');if(ft)ft.textContent=tail(msg.t);const m=$('msgs');if(m)m.scrollTop=m.scrollHeight}
-   const [done,rest]=takeSentences(buf);buf=rest;done.forEach(sayOne);
-   setTimeout(step,30);return;
-  }
-  sayOne(buf);buf='';S.streaming=false;render();waitDone(my);
+ const feed=(p,act)=>{
+  if(my!==turn)return;buf+=p;
+  if(!msg){msg={me:0,t:p,fresh:true,act};S.msgs.push(msg);S.st='speaking';S.streaming=true;render()}
+  else{msg.t+=p;const el=$('live');if(el)el.textContent=msg.t;const ft=$('fpgTxt');if(ft)ft.textContent=tail(msg.t);const m=$('msgs');if(m)m.scrollTop=m.scrollHeight}
+  const [done,rest]=takeSentences(buf);buf=rest;done.forEach(sayOne);
  };
+ const finish=()=>{if(my!==turn)return;sayOne(buf);buf='';S.streaming=false;render();waitDone(my)};
+ replyAct=null;
+ const local=(S.lang==='zh-CN'||S.lang==='en-US')?lightCmd(S.lang,q):null,act=replyAct;
+ if(dsKey()&&!local){
+  const hist=S.msgs.filter(m=>m.t&&m.t.trim()).slice(-12).map(m=>({role:m.me?'user':'assistant',content:m.t}));
+  dsAbort=new AbortController();
+  dsStream(hist,t=>feed(t),dsAbort.signal).then(()=>{if(my!==turn)return;if(!msg){S.err='DeepSeek 没有返回内容，再试一次。';S.streaming=false;return setSt('idle')}finish()})
+   .catch(e=>{if(my!==turn||(e&&e.name==='AbortError'))return;session=false;S.err=e&&e.ds?e.message:DS_NET;if(msg){S.streaming=false;render()}else setSt('idle');
+    if(msg)waitDone(my)});
+  return;
+ }
+ const ps=pieces(local||reply(S.lang,q));let i=0;
+ const step=()=>{if(my!==turn)return;if(i<ps.length){feed(ps[i++],act);setTimeout(step,30);return}finish()};
  setTimeout(step,300);
 }
 function waitDone(my){
@@ -772,7 +805,7 @@ function micTap(){
  listen();
 }
 function askGuarded(v){if(!v.trim()||S.st!=='idle')return;if(!S.privacy)return privacy(S.lang,()=>ask(v));ask(v)}
-function stopAi(){turn++;clearTimeout(silenceT);if(rec){const r=rec;rec=null;try{r.onend=r.onerror=null;r.abort()}catch(e){}}TTS&&TTS.cancel();if(ctts){try{ctts.stop()}catch(e){}ctPending=0}if(dictOn){dictOn=false;dictText='';try{dict.stop().catch(()=>{})}catch(e){}}S.st='idle';S.partial='';S.streaming=false}
+function stopAi(){turn++;if(dsAbort){try{dsAbort.abort()}catch(e){}dsAbort=null}clearTimeout(silenceT);if(rec){const r=rec;rec=null;try{r.onend=r.onerror=null;r.abort()}catch(e){}}TTS&&TTS.cancel();if(ctts){try{ctts.stop()}catch(e){}ctPending=0}if(dictOn){dictOn=false;dictText='';try{dict.stop().catch(()=>{})}catch(e){}}S.st='idle';S.partial='';S.streaming=false}
 
 document.addEventListener('click',e=>{
  const t=e.target.closest('button');if(!t)return;
@@ -792,10 +825,14 @@ document.addEventListener('click',e=>{
  if(t.id==='howto2')return howto(S.sel);
  if(t.id==='simHome')return simConnect('k');
  if(t.id==='simOn')return simConnect(S.sel);
+ if(t.id==='btOff')return btDisconnect();
  if(t.id==='simOff'){S.conn=null;toast('（模拟）已在 iPhone 设置里断开');return render()}
  if(t.id==='goAi'||t.id==='goAi2'||t.id==='goAi3')return go('ai');
  if(t.id==='goSet')return go('set');
- if(t.id==='testBtn')return toast('预览里不能真的连接 AI。真的 App 会发一句「你好」测试密钥。');
+ if(t.id==='dsSave'){const v=($('dsKey').value||'').trim();if(!v)return toast('请先粘贴 DeepSeek 密钥');if(!/^sk-[\w-]{10,}$/.test(v))return toast('密钥格式不对，应该是 sk- 开头');LS.setItem('mf_ds_key',v);render();return toast('密钥已保存在这台手机的浏览器里')}
+ if(t.id==='dsDel'){LS.removeItem('mf_ds_key');render();return toast('密钥已删除，回到演示模式')}
+ if(t.id==='testBtn'){const m=$('dsMsg'),v=($('dsKey').value||'').trim();if(v&&/^sk-[\w-]{10,}$/.test(v))LS.setItem('mf_ds_key',v);if(!dsKey())return toast('请先填 DeepSeek 密钥');
+  if(m)m.textContent='正在测试…';dsStream([{role:'user',content:'你好，用一句话回答。'}],()=>{}).then(()=>{render();const x=$('dsMsg');if(x)x.textContent='连接成功，DeepSeek 可以用了。'}).catch(e=>{const x=$('dsMsg');if(x)x.textContent=e&&e.ds?e.message:DS_NET});return}
  if(t.id==='micBtn')return micTap();
  if(t.id==='testVoice')return testVoice();
  if(t.dataset.volstep){setVol(S.vol+ +t.dataset.volstep);return}
@@ -815,7 +852,7 @@ document.addEventListener('click',e=>{
 $('screen').addEventListener('change',e=>{
  if(e.target.matches&&e.target.matches('[data-improve]')){S.improve=e.target.checked;for(const x of document.querySelectorAll('[data-improve]'))x.checked=S.improve;toast(S.improve?'已打开「帮助改善」：只发匿名使用情况，不含录音和对话。测试版不会真的发送。':'已关闭「帮助改善」，不发送使用情况。',4200);if(S.view==='set')render();return}
  if(e.target.id==='lang'){stopAi();S.lang=e.target.value;render()}
- if(e.target.id==='prov'){S.prov=e.target.value;render()}
+ if(e.target.id==='dsModel'){LS.setItem('mf_ds_model',e.target.value);toast('模型：'+e.target.value)}
 });
 $('screen').addEventListener('input',e=>{if(e.target.id==='lbri'){S.light.bri=+e.target.value;for(const w of document.querySelectorAll('.lw'))w.style.setProperty('--lb',S.light.bri/100);const v=$('lbriv');if(v)v.textContent=S.light.bri+'%'}});
 $('screen').addEventListener('keydown',e=>{if(e.target.id==='q'&&e.key==='Enter'){primeTTS();askGuarded(e.target.value)}});
