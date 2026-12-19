@@ -239,6 +239,20 @@ img.prod{width:100%;height:100%;object-fit:contain;display:block}.pic img.prod{w
 .vmid span{font-size:12.5px;color:var(--muted)}.vmid b{color:var(--ink);font-size:14px}
 .dock .volc{padding:4px 0}.dock .vbtn{width:44px;height:44px;font-size:24px}.dock .vlev{height:26px}
 .voln{font-size:12px;color:var(--muted);margin:8px 0 0}
+.cbar{display:flex;align-items:center;gap:8px;margin:0 16px 10px;padding:10px 14px;border-radius:14px;font-size:13.5px;background:var(--card);box-shadow:var(--sh);color:var(--ink2)}
+.cbar b{color:var(--ink)}.cbar span:last-child{margin-left:auto;font-weight:600}
+.cbar.ok{background:var(--okSoft)}.cbar.ok span:last-child{color:var(--ok)}
+.cbar.wait span:last-child{color:var(--accent)}.cbar.off{opacity:.8}
+.mapps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.mapp{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 4px;border-radius:14px;background:var(--card2);color:var(--ink2);text-decoration:none;font-size:12.5px;text-align:center}
+.mapp svg.i{color:var(--pri)}
+.membed{width:100%;border:0;border-radius:12px;background:var(--card2);display:block}
+.mplayer{flex:none;padding:8px 12px 6px;background:var(--glass);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid var(--line)}
+.mph{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--ink2);margin-bottom:6px}.mph span{display:flex;align-items:center;gap:6px}.mph svg.i{width:15px;height:15px;color:var(--pri)}.mph button{width:28px;height:28px;border-radius:50%;font-size:18px;color:var(--muted)}
+.mplayer audio{margin:0}
+.filebtn{display:inline-flex;align-items:center;gap:6px;cursor:pointer}.filebtn svg.i{width:16px;height:16px}
+audio{width:100%;margin-top:8px}
+.bthelp{margin:4px 0 10px;font-size:13px;color:var(--ink2)}.bthelp summary{cursor:pointer;color:var(--pri);font-weight:600}.bthelp ul{margin:8px 0 0;padding-left:1.2em}.bthelp li{margin:4px 0}
 .ser{margin:4px 22px 8px;font-size:12.5px;font-weight:600;color:var(--muted)}.ser+.grid{margin-bottom:12px}
 .usingRow{display:flex;align-items:center;gap:8px;margin:10px 16px 0;width:calc(100% - 32px);padding:12px 14px;border-radius:16px;background:var(--card);box-shadow:var(--sh);font-size:14px;color:var(--ink2);text-align:left}.usingRow span:nth-child(2){flex:1}.usingRow svg.i{width:16px;height:16px;color:var(--muted)}
 .olist{margin:0 16px}.orow{width:100%;text-align:left}.orow span{display:flex;align-items:center;gap:6px}.orow svg.i{width:16px;height:16px;color:var(--pri)}
@@ -352,6 +366,7 @@ button.hart{background:none;padding:0;border:0}
  <div class="phone"><div class="screen" id="screen" data-theme="light">
   <div class="view" id="view"></div>
   <div class="fpg" id="fpg" hidden></div>
+  <div class="mplayer" id="mplayer" hidden></div>
   <nav class="tabs" id="tabs" aria-label="主菜单"></nav>
   <div class="snack" id="snack" role="status"></div>
   <div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shTitle"><div class="grab"></div><h5 id="shTitle"></h5><div class="shl" id="shLang"></div><div id="shText"></div><div class="sacts"><button class="btn" id="shYes">好</button><button class="tx" id="shNo">取消</button></div></div></div>
@@ -363,6 +378,7 @@ const $=id=>document.getElementById(id);
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 // 一套线条图标，粗细一致
 const IP={
+ music:'<path d="M9 18V5l11-2v13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="17.5" cy="16" r="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/>',
  plus:'<path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
  copy:'<rect x="8" y="8" width="11" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 15V6.5A1.5 1.5 0 0 1 6.5 5H15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
  replay:'<path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
@@ -488,7 +504,7 @@ function heard(){misses=0}
 let wl=null;
 async function keepAwake(on){try{if(on){if(!wl&&navigator.wakeLock&&!document.hidden){wl=await navigator.wakeLock.request('screen');wl.addEventListener&&wl.addEventListener('release',()=>{wl=null})}}else if(wl){const x=wl;wl=null;await x.release()}}catch(e){wl=null}}
 setInterval(()=>{if(!session&&wl)keepAwake(false)},1500);
-function nextTurn(){if(session&&!document.hidden&&canListen()&&S.view!=='set')setTimeout(()=>{if(session&&S.st==='idle')listen()},400)}
+function nextTurn(){if(session&&!document.hidden&&canListen()&&S.view!=='set')setTimeout(()=>{if(session&&S.st==='idle')listen(true)},400)}
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){if(session||S.st==='listening'){pausedBg=session||S.st==='listening';session=false;if(S.st==='listening')stopAi();render()}}
  else if(pausedBg){pausedBg=false;S.err='切到后台或锁屏时网页听不到你说话，连续对话暂停了。点话筒继续。连续对话时屏幕会保持常亮，别锁屏就能一直聊。';render()}
@@ -551,6 +567,9 @@ function themeNow(){return S.theme==='auto'?(MQ&&MQ.matches?'dark':'light'):S.th
 function navBar(title,right=''){return `<div class="nav"><button class="ib" id="back" aria-label="返回">${ic('back')}</button><h2>${esc(title)}</h2><div class="nr">${right}</div></div>`}
 function bigTitle(title,sub,right=''){return `<div class="lt"><div><small>${sub}</small><h1>${esc(title)}</h1></div><div class="nr">${right}</div></div>`}
 
+function connBar(){const c=S.conn&&prod(S.conn);if(!c)return '<div class="cbar off"><span class="dot"></span>没有连接音箱</div>';
+ const real=S.bt&&btDev,lab=real?btLabel():'已连接（模拟）',ok=!real||S.bt.state==='connected';
+ return `<div class="cbar ${ok?'ok':S.bt&&S.bt.state==='connecting'?'wait':'off'}"><span class="dot ${ok?'on':''}"></span><b>${esc(real?S.bt.name:c.bt)}</b><span>${esc(lab)}${real&&S.bt.battery!=null?' · 电量 '+S.bt.battery+'%':''}</span></div>`}
 function renderHome(){
  const rc=prod('k'),onRc=S.conn==='k',c=S.conn&&prod(S.conn);
  const hero=onRc?`<button class="hero on" data-open="k">
@@ -563,7 +582,7 @@ function renderHome(){
  const series=[...new Set(PRODUCTS.filter(p=>!p.excl).map(p=>p.series))];
  const tile=p=>{const on=S.conn===p.id;return `<button class="gt ${on?'sel':''}" data-open="${p.id}"><div class="pic">${art(p)}</div><b>${esc(p.name)}</b><small><span class="dot ${on?'on':''}"></span>${on?'已连接':'未连接'}</small></button>`};
  return `${bigTitle('音箱助手','蓝牙音箱 + AI 语音',`<button class="ib round" id="goAi" aria-label="AI 语音助手">${ic('mic')}</button>`)}
- ${hero}${using}
+ ${connBar()}${hero}${using}
  <button class="cta" id="goAi2"><span class="ci">${ic('mic')}</span><span class="ct"><b>和 AI 说话</b><small>也可以点右下角的企鹅直接说</small></span>${ic('chev')}</button>
  <div class="sh"><h3>民福其他型号</h3><button class="lnk" id="btScan2">${ic('radar')} 搜索附近蓝牙</button></div>
  ${series.map(se=>`<p class="ser">${esc(se)} 系列</p><div class="grid">${PRODUCTS.filter(p=>!p.excl&&p.series===se).map(tile).join('')}</div>`).join('')}
@@ -612,6 +631,36 @@ function renderAi(){
   <div class="inrow"><input id="q" placeholder="或者打字问…" aria-label="打字提问" enterkeyhint="send" ${S.st==='idle'?'':'disabled'}><button class="send" id="sendQ" aria-label="发送" ${S.st==='idle'?'':'disabled'}>${ic('up')}</button></div>
  </div>`;
 }
+// ---------- 音乐 ----------
+// 网页不能控制其他 App 的播放。能做的：打开音乐 App、贴歌曲链接用官方外链播放器播放、播放手机里的音乐文件。
+// 声音从手机出来；手机在「设置 › 蓝牙」连着音箱时，就从音箱出声。
+const MAPPS=[['QQ 音乐','https://y.qq.com/'],['网易云音乐','https://music.163.com/'],['酷狗音乐','https://www.kugou.com/'],['Apple Music','https://music.apple.com/'],['Spotify','https://open.spotify.com/'],['YouTube Music','https://music.youtube.com/']];
+S.embed=null;S.localSong=null;
+function setPlayer(){const m=$('mplayer');if(!m)return;
+ if(S.embed){m.hidden=false;m.innerHTML=`<div class="mph"><span>${ic('music')}${esc(S.embed.name)}</span><button id="mclose2" aria-label="关掉播放器">×</button></div><iframe class="membed" src="${esc(S.embed.src)}" height="${Math.min(S.embed.h,152)}" allow="autoplay; encrypted-media; clipboard-write; fullscreen"></iframe>`}
+ else if(S.localSong){m.hidden=false;m.innerHTML=`<div class="mph"><span>${ic('music')}${esc(S.localSong.name)}</span><button id="mclose2" aria-label="关掉播放器">×</button></div><audio controls autoplay src="${S.localSong.url}"></audio>`}
+ else{m.hidden=true;m.innerHTML=''}}
+function parseMusic(u){u=(u||'').trim();let m;
+ if((m=u.match(/music\.163\.com\/.*?(song|playlist|album)\?id=(\d+)/))||(m=u.match(/163cn\.tv|music\.163\.com\/(song|playlist|album)\/(\d+)/))){if(!m[2])return null;const t={song:2,playlist:0,album:1}[m[1]];return {src:'https://music.163.com/outchain/player?type='+t+'&id='+m[2]+'&auto=1&height='+(t===2?66:430),h:t===2?86:450,name:'网易云音乐'}}
+ if((m=u.match(/open\.spotify\.com\/(?:intl-\w+\/)?(track|album|playlist|episode)\/([A-Za-z0-9]+)/)))return {src:'https://open.spotify.com/embed/'+m[1]+'/'+m[2],h:m[1]==='track'?152:352,name:'Spotify'};
+ if((m=u.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/)|youtu\.be\/|music\.youtube\.com\/watch\?(?:.*&)?v=)([\w-]{11})/)))return {src:'https://www.youtube.com/embed/'+m[1],h:200,name:'YouTube'};
+ return null}
+function renderMusic(){
+ const c=S.conn&&prod(S.conn);
+ return `${bigTitle('音乐','在这里放歌，连着音箱就从音箱出声')}
+ ${connBar()}
+ <div class="group"><h4>打开音乐 App</h4><div class="card"><div class="mapps">${MAPPS.map(([n,u])=>`<a class="mapp" href="${u}" target="_blank" rel="noopener">${ic('music')}<span>${n}</span></a>`).join('')}</div>
+  <p class="voln">点了会打开对应的 App 或网页，在那里播放。网页没法替你控制其他 App 的播放。</p></div></div>
+ <div class="group"><h4>贴歌曲链接，在这里播放</h4><div class="card form">
+  <label>歌曲或歌单链接<input id="mlink" placeholder="网易云、Spotify、YouTube 的分享链接" autocomplete="off"></label>
+  <div class="acts2"><button class="btn sm" id="mplay">${ic('music')}播放</button>${S.embed?'<button class="btn sm ghost" id="mclose">关掉播放器</button>':''}</div>
+  ${S.embed?`<p class="voln">正在用 ${esc(S.embed.name)} 播放器播放，在页面下方，换到别的页面也不会停。</p>`:''}
+  <p class="voln">用的是各平台官方的外链播放器。网易云部分歌曲因为版权不能外链播放；Spotify 没登录只能听片段。QQ 音乐、酷狗没有公开的外链播放器，请用上面的按钮打开 App。</p></div></div>
+ <div class="group"><h4>播放手机里的音乐</h4><div class="card">
+  <label class="btn sm ghost filebtn">${ic('plus')}选音乐文件<input type="file" id="mfile" accept="audio/*" hidden></label>
+  <p class="voln">${S.localSong?'正在播放：'+esc(S.localSong.name)+'（在页面下方）':'支持 mp3、m4a 等。文件只在这台手机上播放，不会上传。'}</p>
+ </div></div><div class="sp24"></div>`;
+}
 function renderSet(){
  return `${bigTitle('设置','AI 服务和外观')}
  <div class="group"><h4>外观</h4><div class="card"><div class="seg2" role="group" aria-label="外观">${[['light','浅色'],['dark','深色'],['auto','跟随系统']].map(([k,l])=>`<button data-theme-set="${k}" aria-pressed="${S.theme===k}">${l}</button>`).join('')}</div></div></div>
@@ -634,7 +683,7 @@ function renderFpg(){const f=$('fpg');if(!f)return;const show=S.view==='home'||S
  const tx=fpgText();f.className='fpg '+S.st;
  f.innerHTML=`${tx?`<button class="fbub" id="fpgOpen" aria-label="回到对话"><span id="fpgTxt">${esc(tail(tx))}</span></button>`:''}<button class="fbtn" id="fpgBtn" aria-label="${S.st==='idle'?'和小福说话':'停止'}">${peng(S.st)}${S.st==='idle'?`<i class="fmic">${ic('mic')}</i>`:''}</button>`}
 function renderTabs(){
- const t=[['home','首页','home'],['ai','AI 助手','spark'],['set','设置','sliders']];
+ const t=[['home','首页','home'],['music','音乐','music'],['ai','AI 助手','spark'],['set','设置','sliders']];
  $('tabs').innerHTML=t.map(([k,l,i])=>`<button data-tab="${k}" aria-current="${S.tab===k?'page':'false'}">${ic(i)}<span>${l}</span></button>`).join('');
 }
 let lastKey='';
@@ -644,7 +693,7 @@ function render(){
  const key=S.view+'|'+S.sel;
  const v=$('view');
  v.className='view v-'+S.view+(key!==lastKey?' enter':'');
- v.innerHTML=S.view==='home'?renderHome():S.view==='detail'?renderDetail():S.view==='ai'?renderAi():renderSet();
+ v.innerHTML=S.view==='home'?renderHome():S.view==='detail'?renderDetail():S.view==='ai'?renderAi():S.view==='music'?renderMusic():renderSet();
  if(key!==lastKey){v.scrollTop=0;lastKey=key}
  renderTabs();renderFpg();
  const m=$('msgs');if(m)m.scrollTop=m.scrollHeight;
@@ -708,6 +757,7 @@ function scanHtml(){
  return `<div class="scan"><div class="radar ${busy?'':'done'}"><i></i><i></i><i></i>${ic('bt')}</div><small>${busy?'正在搜索附近的蓝牙设备…':'找到 '+scanDevs.length+' 个设备'}</small></div>
  <p class="mode">${scanMode}</p>
  <div class="devs">${scanDevs.map(devRow).join('')}</div>
+ ${scanDevs.some(d=>d.real)?'':BT_HELP}
  <p class="pv">${scanDevs.some(d=>d.real)?'这里连的是低功耗蓝牙，用来控制音箱。要让声音从音箱出来，还要在手机「设置 › 蓝牙」里连上音箱。':'连接音箱的声音要在手机「设置 › 蓝牙」里点音箱名字。这里的「连接」是模拟的。'}</p>`;
 }
 // ---------- 真实蓝牙（网页蓝牙 Web Bluetooth） ----------
@@ -725,6 +775,12 @@ async function btConnect(dev){
 }
 function btDisconnect(){if(btDev&&btDev.gatt&&btDev.gatt.connected){btDev.gatt.disconnect()}else{S.bt=null;S.conn=null;render()}}
 const btLabel=()=>S.bt?({connecting:'正在连接…',connected:'蓝牙已连接',disconnected:'已断开',failed:'连接失败'}[S.bt.state]):'';
+const BT_HELP=`<details class="bthelp"><summary>搜不到音箱？</summary><ul>
+ <li>网页只能搜到<b>低功耗蓝牙（BLE）</b>设备。普通蓝牙音箱只用经典蓝牙放音乐，网页搜不到，要在手机「设置 › 蓝牙」里连。RC-08 要带 BLE 模块才能在这里连上。</li>
+ <li>电脑要打开蓝牙。Mac 还要在「系统设置 › 隐私与安全性 › 蓝牙」里允许 Chrome。</li>
+ <li>音箱开机、靠近一点；已经被别的手机连着的，先断开再试。</li>
+ <li>iPhone 要用 Bluefy 浏览器；Safari 不支持网页蓝牙。</li></ul></details>`;
+async function btAvail(){try{return navigator.bluetooth.getAvailability?await navigator.bluetooth.getAvailability():true}catch(e){return true}}
 function openScan(){
  const why=btWhy();
  if(!why){
@@ -732,7 +788,7 @@ function openScan(){
   let p;try{p=navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:['battery_service','device_information']})}catch(e){p=Promise.reject(e)}
   p.then(dev=>{const n=dev.name||'没有名字的设备',m=matchProd(n);
     scanDevs=[{n,p:m&&m.id,real:true}];scanMode='<b>真实蓝牙：</b>你在浏览器窗口里选的设备，正在连接。网页蓝牙一次选一个，只能连低功耗蓝牙。';showScan(false);btConnect(dev)})
-   .catch(e=>{if(e&&e.name==='NotFoundError')return toast('没有选设备');fakeScan('浏览器不让这个页面用蓝牙（'+esc(e&&e.name||'出错')+'）。')});
+   .catch(e=>{if(e&&e.name==='NotFoundError'){btAvail().then(ok=>toast(ok?'没有选设备。如果列表里找不到音箱，可能它不支持低功耗蓝牙，点「搜索附近蓝牙」看「搜不到音箱？」':'电脑或手机的蓝牙没打开，打开后再搜。',6000));return}fakeScan('浏览器不让这个页面用蓝牙（'+esc(e&&e.name||'出错')+'）。')});
   return;
  }
  fakeScan(why);
@@ -779,23 +835,37 @@ function waitDone(my){
  if(TTS&&S.voice&&(TTS.speaking||TTS.pending))return setTimeout(()=>waitDone(my),200);
  setTimeout(()=>{if(my===turn&&S.st==='speaking'){setSt('idle');nextTurn()}},(ctts||TTS)&&S.voice?0:800);
 }
-function listen(){
+// 网页不能像 App 那样预先写入麦克风权限，只能在点话筒时由浏览器弹窗问一次。
+// iPhone：只有 Safari 支持语音识别，而且要打开 Siri 或听写；从主屏图标打开、或在 Bluefy 这类 App 里打开，可能用不了。
+const STANDALONE=!!(navigator.standalone||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches));
+function micMsg(code){
+ if(IOS){
+  if(code==='none')return STANDALONE?'从主屏图标打开时 iPhone 不让用话筒。请在 Safari 里打开网址再点话筒，或者打字。':'这个浏览器在 iPhone 上不能语音识别（Bluefy 等 App 一般不行）。要用话筒请在 Safari 里打开网址，或者打字。';
+  if(code==='not-allowed')return '麦克风被拒绝了。请到 iPhone「设置 › Safari › 麦克风」选「询问」或「允许」，或点地址栏「大小」›「网站设置」› 麦克风选允许，再点话筒。';
+  if(code==='service-not-allowed')return 'iPhone 的语音识别没打开。请到「设置 › Siri」打开 Siri（或「设置 › 通用 › 键盘」打开「启用听写」），再回来点话筒。';
+ }
+ if(code==='none')return '这个浏览器不支持语音识别，请用电脑上的 Chrome 或 Edge，或者打字。';
+ if(code==='not-allowed'||code==='service-not-allowed')return '麦克风被拒绝了。请点地址栏左边的锁形图标，把麦克风改成允许，再点话筒。';
+ if(code==='network')return '语音识别要联网，现在连不上。请检查网络，或者打字。';
+ return '语音识别出错（'+code+'），请再点一次话筒或者打字。';
+}
+function listen(auto){
  if(dict){
   S.err='';S.partial='';dictText='';dictOn=true;
   let pr;try{pr=dict.start()}catch(e){pr=Promise.reject(e)}
   pr.catch(e=>{dictOn=false;session=false;S.partial='';S.err=e&&e.code==='not_granted'?'没有话筒权限，请用输入框打字。':'话筒没有打开，请再点一次或者打字。';setSt('idle')});
   return setSt('listening');
  }
- if(!SR){session=false;S.err='这里不能用话筒说话（在 iPhone 上打开这个页面时只能打字），请用输入框打字。回答照样会读出来。';return render()}
+ if(!SR){session=false;S.err=micMsg('none');return render()}
  let last='',done=false;
- try{rec=new SR()}catch(e){session=false;S.err='浏览器不让用麦克风，请用输入框打字。';return render()}
- rec.lang=S.lang;rec.interimResults=true;rec.continuous=true;
+ try{rec=new SR()}catch(e){session=false;S.err=micMsg('none');return render()}
+ rec.lang=S.lang;rec.interimResults=true;rec.continuous=!IOS; // iPhone 上连续模式不稳定，说完一句就结束
  rec.onresult=e=>{last=Array.from(e.results).map(r=>r[0].transcript).join('');S.partial=last;render();
   clearTimeout(silenceT);silenceT=setTimeout(()=>{try{rec&&rec.stop()}catch(_){}},1200)};
- rec.onerror=e=>{if(done)return;done=true;clearTimeout(silenceT);S.partial='';if(e.error==='no-speech')return noSpeech();session=false;S.err=e.error==='not-allowed'||e.error==='service-not-allowed'?'没有麦克风权限（预览页面可能不允许用麦克风），请用输入框打字。':e.error==='no-speech'?'没听清，再说一次试试。':'语音识别出错，请用输入框打字。';setSt('idle')};
+ rec.onerror=e=>{if(done)return;done=true;clearTimeout(silenceT);S.partial='';if(e.error==='no-speech')return noSpeech();session=false;if(e.error==='aborted'){S.err='';return setSt('idle')}S.err=auto&&IOS&&e.error==='not-allowed'?'iPhone 要你点一下话筒才能继续听，点话筒继续。':micMsg(e.error);setSt('idle')};
  rec.onend=()=>{if(done)return;done=true;clearTimeout(silenceT);S.partial='';if(last.trim()){heard();ask(last)}else noSpeech()};
  S.err='';S.partial='';setSt('listening');
- try{rec.start()}catch(e){done=true;session=false;S.err='浏览器不让用麦克风，请用输入框打字。';setSt('idle')}
+ try{rec.start()}catch(e){done=true;session=false;S.err=auto?'点话筒继续说话。':micMsg('not-allowed');setSt('idle')}
 }
 function micTap(){
  if(S.st==='listening'){if(session){session=false;misses=0;stopAi();return render()}clearTimeout(silenceT);if(dictOn){dict.stop().catch(()=>{});return}rec&&rec.stop();return}
@@ -838,6 +908,8 @@ document.addEventListener('click',e=>{
  if(t.dataset.volstep){setVol(S.vol+ +t.dataset.volstep);return}
  if(t.dataset.volset){const v=+t.dataset.volset;setVol(v===S.vol&&v===10?0:v);return}
  if(t.id==='lightNext'||t.dataset.lightnext){const n=nextLight();render();return toast('灯光：'+LNAME[n]+'（模拟）')}
+ if(t.id==='mplay'){const e=parseMusic($('mlink').value);if(!e)return toast('认不出这个链接。请贴网易云、Spotify 或 YouTube 的歌曲分享链接',4000);if(S.localSong){URL.revokeObjectURL(S.localSong.url);S.localSong=null}S.embed=e;setPlayer();return render()}
+ if(t.id==='mclose'||t.id==='mclose2'){S.embed=null;if(S.localSong){URL.revokeObjectURL(S.localSong.url);S.localSong=null}setPlayer();return render()}
  if(t.id==='fpgBtn')return micTap();
  if(t.id==='fpgOpen')return go('ai');
  if(t.id==='newChat'){session=false;stopAi();S.msgs=[];S.err='';S.firstMs=null;render();return toast('已开始新对话，之前的内容已清空')}
@@ -850,6 +922,7 @@ document.addEventListener('click',e=>{
  if(t.id==='sendQ'){primeTTS();const v=$('q').value;return askGuarded(v)}
 });
 $('screen').addEventListener('change',e=>{
+ if(e.target.id==='mfile'){const f=e.target.files&&e.target.files[0];if(f){if(S.localSong)URL.revokeObjectURL(S.localSong.url);S.embed=null;S.localSong={name:f.name,url:URL.createObjectURL(f)};setPlayer();render()}return}
  if(e.target.matches&&e.target.matches('[data-improve]')){S.improve=e.target.checked;for(const x of document.querySelectorAll('[data-improve]'))x.checked=S.improve;toast(S.improve?'已打开「帮助改善」：只发匿名使用情况，不含录音和对话。测试版不会真的发送。':'已关闭「帮助改善」，不发送使用情况。',4200);if(S.view==='set')render();return}
  if(e.target.id==='lang'){stopAi();S.lang=e.target.value;render()}
  if(e.target.id==='dsModel'){LS.setItem('mf_ds_model',e.target.value);toast('模型：'+e.target.value)}
