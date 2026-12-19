@@ -252,6 +252,18 @@ img.prod{width:100%;height:100%;object-fit:contain;display:block}.pic img.prod{w
 .mplayer audio{margin:0}
 .filebtn{display:inline-flex;align-items:center;gap:6px;cursor:pointer}.filebtn svg.i{width:16px;height:16px}
 audio{width:100%;margin-top:8px}
+.np{display:block;width:calc(100% - 32px);margin:12px 16px 0;padding:14px;border-radius:20px;background:linear-gradient(135deg,var(--pri),var(--pri2));color:#fff;text-align:left;box-shadow:var(--sh)}
+.group .np{width:100%;margin:0 0 12px}
+.npt{display:flex;align-items:center;gap:10px}.npt>div{flex:1;min-width:0}.npt b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.npt small{opacity:.8;font-size:12px}
+.npic{width:36px;height:36px;border-radius:12px;background:#ffffff26;display:grid;place-items:center}.npic svg.i{width:18px;height:18px}
+.npb{width:38px;height:38px;border-radius:50%;background:#fff;color:var(--pri);display:grid;place-items:center}.npb svg.i{width:18px;height:18px}
+.npl{margin:12px 0 10px;font-size:16px;font-weight:600;line-height:1.4;min-height:1.4em;transition:opacity .2s}
+.npp{height:4px;border-radius:2px;background:#ffffff40;overflow:hidden}.npp i{display:block;height:100%;width:0;background:#fff;border-radius:2px;transition:width .25s linear}
+.npm{display:block;margin-top:6px;font-size:11.5px;opacity:.8}
+.lyr{height:260px;overflow-y:auto;scrollbar-width:none;margin:4px 0 12px;padding:110px 0;text-align:center;-webkit-mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent);mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent)}
+.lyr::-webkit-scrollbar{display:none}
+.lyr p{margin:0;padding:7px 8px;font-size:15px;color:var(--muted);transition:color .25s,transform .25s}
+.lyr p.on{color:var(--pri);font-weight:700;font-size:17px;transform:scale(1.04)}
 .bthelp{margin:4px 0 10px;font-size:13px;color:var(--ink2)}.bthelp summary{cursor:pointer;color:var(--pri);font-weight:600}.bthelp ul{margin:8px 0 0;padding-left:1.2em}.bthelp li{margin:4px 0}
 .ser{margin:4px 22px 8px;font-size:12.5px;font-weight:600;color:var(--muted)}.ser+.grid{margin-bottom:12px}
 .usingRow{display:flex;align-items:center;gap:8px;margin:10px 16px 0;width:calc(100% - 32px);padding:12px 14px;border-radius:16px;background:var(--card);box-shadow:var(--sh);font-size:14px;color:var(--ink2);text-align:left}.usingRow span:nth-child(2){flex:1}.usingRow svg.i{width:16px;height:16px;color:var(--muted)}
@@ -378,6 +390,8 @@ const $=id=>document.getElementById(id);
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 // 一套线条图标，粗细一致
 const IP={
+ play:'<path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/>',
+ pause:'<rect x="7" y="5.5" width="3.5" height="13" rx="1" fill="currentColor" stroke="none"/><rect x="13.5" y="5.5" width="3.5" height="13" rx="1" fill="currentColor" stroke="none"/>',
  music:'<path d="M9 18V5l11-2v13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="17.5" cy="16" r="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/>',
  plus:'<path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
  copy:'<rect x="8" y="8" width="11" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 15V6.5A1.5 1.5 0 0 1 6.5 5H15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
@@ -582,7 +596,7 @@ function renderHome(){
  const series=[...new Set(PRODUCTS.filter(p=>!p.excl).map(p=>p.series))];
  const tile=p=>{const on=S.conn===p.id;return `<button class="gt ${on?'sel':''}" data-open="${p.id}"><div class="pic">${art(p)}</div><b>${esc(p.name)}</b><small><span class="dot ${on?'on':''}"></span>${on?'已连接':'未连接'}</small></button>`};
  return `${bigTitle('音箱助手','蓝牙音箱 + AI 语音',`<button class="ib round" id="goAi" aria-label="AI 语音助手">${ic('mic')}</button>`)}
- ${connBar()}${hero}${using}
+ ${connBar()}${hero}${using}${npCard()}
  <button class="cta" id="goAi2"><span class="ci">${ic('mic')}</span><span class="ct"><b>和 AI 说话</b><small>也可以点右下角的企鹅直接说</small></span>${ic('chev')}</button>
  <div class="sh"><h3>民福其他型号</h3><button class="lnk" id="btScan2">${ic('radar')} 搜索附近蓝牙</button></div>
  ${series.map(se=>`<p class="ser">${esc(se)} 系列</p><div class="grid">${PRODUCTS.filter(p=>!p.excl&&p.series===se).map(tile).join('')}</div>`).join('')}
@@ -636,9 +650,32 @@ function renderAi(){
 // 声音从手机出来；手机在「设置 › 蓝牙」连着音箱时，就从音箱出声。
 const MAPPS=[['QQ 音乐','https://y.qq.com/'],['网易云音乐','https://music.163.com/'],['酷狗音乐','https://www.kugou.com/'],['Apple Music','https://music.apple.com/'],['Spotify','https://open.spotify.com/'],['YouTube Music','https://music.youtube.com/']];
 S.embed=null;S.localSong=null;
+// ---------- 正在播放 + 滚动歌词 ----------
+// 网页读不到 QQ 音乐、网易云等其他 App 正在放什么，也拿不到它们的歌词。
+// 能做的：在这个页面里放手机里的歌，同时选 .lrc 歌词文件，首页和音乐页跟着显示歌名、进度和滚动歌词。
+function parseLrc(t){const out=[];for(const line of String(t).split(/\r?\n/)){const tags=[...line.matchAll(/\[(\d{1,2}):(\d{1,2}(?:\.\d{1,3})?)\]/g)];if(!tags.length)continue;const txt=line.replace(/\[[^\]]*\]/g,'').trim();for(const m of tags)out.push([+m[1]*60+parseFloat(m[2]),txt])}return out.sort((a,b)=>a[0]-b[0])}
+function songMeta(n){const b=n.replace(/\.[^.]+$/,'');const k=b.split(/\s+-\s+/);return k.length>1?{artist:k[0].trim(),title:k.slice(1).join(' - ').trim()}:{artist:'',title:b}}
+const fmtT=x=>isFinite(x)?Math.floor(x/60)+':'+String(Math.floor(x%60)).padStart(2,'0'):'0:00';
+let lyrIdx=-1;
+function curLine(t){const L=S.localSong&&S.localSong.lrc;if(!L||!L.length)return -1;let i=-1;for(let k=0;k<L.length;k++){if(L[k][0]<=t+0.15)i=k;else break}return i}
+function syncNow(force){const a=$('maudio'),so=S.localSong;if(!a||!so)return;const t=a.currentTime,d=a.duration,i=curLine(t);
+ const pb=$('npBar');if(pb)pb.style.width=(d?Math.min(100,t/d*100):0)+'%';const pt=$('npTime');if(pt)pt.textContent=fmtT(t)+' / '+fmtT(d);
+ const np=$('npPlay');if(np)np.innerHTML=ic(a.paused?'play':'pause');
+ if(i!==lyrIdx||force){lyrIdx=i;const L=so.lrc||[];const nl=$('npLine');if(nl)nl.textContent=i>=0?(L[i][1]||'♪'):(L.length?'♪':'没有歌词，选音乐时一起选 .lrc 歌词文件就会显示');
+  const box=$('lyr');if(box){for(const el of box.querySelectorAll('.on'))el.classList.remove('on');const el=box.querySelector(`[data-li="${i}"]`);if(el){el.classList.add('on');box.scrollTo({top:el.offsetTop-box.clientHeight/2+el.clientHeight/2,behavior:force?'auto':'smooth'})}else if(force)box.scrollTop=0}}}
+function bindAudio(){const a=$('maudio');if(!a)return;lyrIdx=-1;['timeupdate','play','pause','loadedmetadata','seeked'].forEach(e=>a.addEventListener(e,()=>syncNow(e==='seeked')));
+ a.addEventListener('ended',()=>syncNow(true));
+ try{if('mediaSession' in navigator&&window.MediaMetadata){const m=songMeta(S.localSong.name);navigator.mediaSession.metadata=new MediaMetadata({title:m.title,artist:m.artist||'音箱助手',artwork:[{src:RC08,sizes:'512x512',type:'image/webp'}]});
+  navigator.mediaSession.setActionHandler('play',()=>a.play());navigator.mediaSession.setActionHandler('pause',()=>a.pause());
+  navigator.mediaSession.setActionHandler('seekbackward',()=>{a.currentTime=Math.max(0,a.currentTime-10)});navigator.mediaSession.setActionHandler('seekforward',()=>{a.currentTime=a.currentTime+10})}}catch(e){}}
+function npCard(){const so=S.localSong;if(!so)return '';const m=songMeta(so.name);return `<button class="np" id="npOpen"><div class="npt"><span class="npic">${ic('music')}</span><div><b>${esc(m.title)}</b><small>${esc(m.artist||'手机里的音乐')}</small></div><span class="npb" id="npPlay" role="button" aria-label="播放或暂停">${ic('pause')}</span></div>
+ <p class="npl" id="npLine">♪</p><div class="npp"><i id="npBar"></i></div><small class="npm" id="npTime">0:00 / 0:00</small></button>`}
+function lyrHtml(){const so=S.localSong;if(!so)return '';const L=so.lrc;return `<div class="group"><h4>正在播放 · 歌词</h4><div class="card">${npCard().replace('id="npOpen"','id="npHere"')}
+ ${L&&L.length?`<div class="lyr" id="lyr">${L.map(([,x],i)=>`<p data-li="${i}">${esc(x)||'♪'}</p>`).join('')}</div>`:`<p class="voln">这首没有歌词。选音乐时同时选同名的 .lrc 歌词文件（比如「歌手 - 歌名.mp3」和「歌手 - 歌名.lrc」），或者现在补选一个 .lrc 文件。</p>`}
+ <label class="btn sm ghost filebtn">${ic('plus')}${L&&L.length?'换歌词文件':'选 .lrc 歌词文件'}<input type="file" id="mlrc" accept=".lrc,text/plain" hidden></label></div></div>`}
 function setPlayer(){const m=$('mplayer');if(!m)return;
  if(S.embed){m.hidden=false;m.innerHTML=`<div class="mph"><span>${ic('music')}${esc(S.embed.name)}</span><button id="mclose2" aria-label="关掉播放器">×</button></div><iframe class="membed" src="${esc(S.embed.src)}" height="${Math.min(S.embed.h,152)}" allow="autoplay; encrypted-media; clipboard-write; fullscreen"></iframe>`}
- else if(S.localSong){m.hidden=false;m.innerHTML=`<div class="mph"><span>${ic('music')}${esc(S.localSong.name)}</span><button id="mclose2" aria-label="关掉播放器">×</button></div><audio controls autoplay src="${S.localSong.url}"></audio>`}
+ else if(S.localSong){m.hidden=false;m.innerHTML=`<div class="mph"><span>${ic('music')}${esc(S.localSong.name)}</span><button id="mclose2" aria-label="关掉播放器">×</button></div><audio id="maudio" controls autoplay src="${S.localSong.url}"></audio>`;bindAudio()}
  else{m.hidden=true;m.innerHTML=''}}
 function parseMusic(u){u=(u||'').trim();let m;
  if((m=u.match(/music\.163\.com\/.*?(song|playlist|album)\?id=(\d+)/))||(m=u.match(/163cn\.tv|music\.163\.com\/(song|playlist|album)\/(\d+)/))){if(!m[2])return null;const t={song:2,playlist:0,album:1}[m[1]];return {src:'https://music.163.com/outchain/player?type='+t+'&id='+m[2]+'&auto=1&height='+(t===2?66:430),h:t===2?86:450,name:'网易云音乐'}}
@@ -650,16 +687,16 @@ function renderMusic(){
  return `${bigTitle('音乐','在这里放歌，连着音箱就从音箱出声')}
  ${connBar()}
  <div class="group"><h4>打开音乐 App</h4><div class="card"><div class="mapps">${MAPPS.map(([n,u])=>`<a class="mapp" href="${u}" target="_blank" rel="noopener">${ic('music')}<span>${n}</span></a>`).join('')}</div>
-  <p class="voln">点了会打开对应的 App 或网页，在那里播放。网页没法替你控制其他 App 的播放。</p></div></div>
+  <p class="voln">点了会跳到对应的 App 播放。网页读不到其他 App 在放什么，也拿不到它们的歌词，所以这些歌的歌词不会显示在这里。要在这里看滚动歌词，请用下面「播放手机里的音乐」。</p></div></div>
  <div class="group"><h4>贴歌曲链接，在这里播放</h4><div class="card form">
   <label>歌曲或歌单链接<input id="mlink" placeholder="网易云、Spotify、YouTube 的分享链接" autocomplete="off"></label>
   <div class="acts2"><button class="btn sm" id="mplay">${ic('music')}播放</button>${S.embed?'<button class="btn sm ghost" id="mclose">关掉播放器</button>':''}</div>
   ${S.embed?`<p class="voln">正在用 ${esc(S.embed.name)} 播放器播放，在页面下方，换到别的页面也不会停。</p>`:''}
   <p class="voln">用的是各平台官方的外链播放器。网易云部分歌曲因为版权不能外链播放；Spotify 没登录只能听片段。QQ 音乐、酷狗没有公开的外链播放器，请用上面的按钮打开 App。</p></div></div>
  <div class="group"><h4>播放手机里的音乐</h4><div class="card">
-  <label class="btn sm ghost filebtn">${ic('plus')}选音乐文件<input type="file" id="mfile" accept="audio/*" hidden></label>
-  <p class="voln">${S.localSong?'正在播放：'+esc(S.localSong.name)+'（在页面下方）':'支持 mp3、m4a 等。文件只在这台手机上播放，不会上传。'}</p>
- </div></div><div class="sp24"></div>`;
+  <label class="btn sm ghost filebtn">${ic('plus')}选音乐文件（可同时选 .lrc 歌词）<input type="file" id="mfile" accept="audio/*,.lrc" multiple hidden></label>
+  <p class="voln">支持 mp3、m4a 等。同名的 .lrc 歌词文件一起选上，就会显示滚动歌词。文件只在这台手机上播放，不会上传。用 Safari 播放时，锁屏或切到别的 App 一般还会继续放，锁屏上也能暂停。</p>
+ </div></div>${lyrHtml()}<div class="sp24"></div>`;
 }
 function renderSet(){
  return `${bigTitle('设置','AI 服务和外观')}
@@ -695,7 +732,7 @@ function render(){
  v.className='view v-'+S.view+(key!==lastKey?' enter':'');
  v.innerHTML=S.view==='home'?renderHome():S.view==='detail'?renderDetail():S.view==='ai'?renderAi():S.view==='music'?renderMusic():renderSet();
  if(key!==lastKey){v.scrollTop=0;lastKey=key}
- renderTabs();renderFpg();
+ renderTabs();renderFpg();if(S.localSong)setTimeout(()=>syncNow(true),0);
  const m=$('msgs');if(m)m.scrollTop=m.scrollHeight;
  window.claude?.hot?.snapshot?.(()=>({...S,st:'idle',partial:'',streaming:false,msgs:S.msgs.map(x=>({me:x.me,t:x.t}))}));
 }
@@ -910,6 +947,7 @@ document.addEventListener('click',e=>{
  if(t.id==='lightNext'||t.dataset.lightnext){const n=nextLight();render();return toast('灯光：'+LNAME[n]+'（模拟）')}
  if(t.id==='mplay'){const e=parseMusic($('mlink').value);if(!e)return toast('认不出这个链接。请贴网易云、Spotify 或 YouTube 的歌曲分享链接',4000);if(S.localSong){URL.revokeObjectURL(S.localSong.url);S.localSong=null}S.embed=e;setPlayer();return render()}
  if(t.id==='mclose'||t.id==='mclose2'){S.embed=null;if(S.localSong){URL.revokeObjectURL(S.localSong.url);S.localSong=null}setPlayer();return render()}
+ if(t.id==='npOpen'||t.id==='npHere'){if(e.target.closest('#npPlay')){const a=$('maudio');if(a){a.paused?a.play():a.pause()}return}if(t.id==='npOpen')return go('music');return}
  if(t.id==='fpgBtn')return micTap();
  if(t.id==='fpgOpen')return go('ai');
  if(t.id==='newChat'){session=false;stopAi();S.msgs=[];S.err='';S.firstMs=null;render();return toast('已开始新对话，之前的内容已清空')}
@@ -922,7 +960,11 @@ document.addEventListener('click',e=>{
  if(t.id==='sendQ'){primeTTS();const v=$('q').value;return askGuarded(v)}
 });
 $('screen').addEventListener('change',e=>{
- if(e.target.id==='mfile'){const f=e.target.files&&e.target.files[0];if(f){if(S.localSong)URL.revokeObjectURL(S.localSong.url);S.embed=null;S.localSong={name:f.name,url:URL.createObjectURL(f)};setPlayer();render()}return}
+ if(e.target.id==='mfile'||e.target.id==='mlrc'){const fs=[...(e.target.files||[])],au=fs.find(f=>!/\.lrc$/i.test(f.name)),lr=fs.filter(f=>/\.lrc$/i.test(f.name));
+  const base=n=>n.replace(/\.[^.]+$/,'').toLowerCase();
+  const go2=lrcText=>{if(au){if(S.localSong)URL.revokeObjectURL(S.localSong.url);S.embed=null;S.localSong={name:au.name,url:URL.createObjectURL(au),lrc:lrcText?parseLrc(lrcText):null};setPlayer()}else if(S.localSong&&lrcText!=null){S.localSong.lrc=parseLrc(lrcText);toast(S.localSong.lrc.length?'歌词已加上':'这个文件里没有找到歌词时间')}render();syncNow(true)};
+  const pick=au?(lr.find(f=>base(f.name)===base(au.name))||lr[0]):lr[0];
+  if(pick&&pick.text)pick.text().then(go2,()=>go2(null));else go2(null);return}
  if(e.target.matches&&e.target.matches('[data-improve]')){S.improve=e.target.checked;for(const x of document.querySelectorAll('[data-improve]'))x.checked=S.improve;toast(S.improve?'已打开「帮助改善」：只发匿名使用情况，不含录音和对话。测试版不会真的发送。':'已关闭「帮助改善」，不发送使用情况。',4200);if(S.view==='set')render();return}
  if(e.target.id==='lang'){stopAi();S.lang=e.target.value;render()}
  if(e.target.id==='dsModel'){LS.setItem('mf_ds_model',e.target.value);toast('模型：'+e.target.value)}
